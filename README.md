@@ -1,52 +1,44 @@
 # ReChor — Swiss Public Transport Route Planner
 
-ReChor is a route planning application for Swiss public transport. It helps users find and compare efficient journeys between two stations.
+A desktop journey planner for the Swiss public transport network. Instead of returning a single "fastest" route, ReChor computes the full set of **Pareto-optimal journeys** between two stops — trading off arrival time against number of transfers — and lets you compare and inspect them in a JavaFX interface.
 
-The project was developed as part of my Computer Science studies at EPFL.
+## Highlights
 
-Instead of returning only a single fastest route, ReChor computes several relevant journey options and presents a detailed view of each one, including departure and arrival times, intermediate stops, transfers, and transport segments. The interface allows users to search for routes, compare alternatives, and inspect the details of a selected journey.
-
----
-
-## Features
-
-### 🧠 Multi-criteria route planning
-ReChor uses Pareto-based routing to keep only meaningful journey options. It considers trade-offs such as:
-- total travel time
-- number of transfers
-- dominated routes elimination
-
-This allows the application to display multiple high-quality alternatives rather than a single result.
-
-### 🗺 Detailed journey information
-For every suggested journey, ReChor provides:
-- the train, bus, or transport line to take
-- the departure stop and platform when available
-- departure and arrival times
-- a clear sequence of all journey segments
-
-### 💻 JavaFX user interface
-The application includes a graphical interface with:
-- origin and destination search fields
-- a list of recommended journeys
-- a detailed panel for the selected route
-- an optional placeholder for a map view
-
----
+- **Multi-criteria routing** — a profile-based Connection Scan Algorithm (CSA) builds, for every stop, a Pareto front of (departure time, arrival time, transfers) and discards dominated journeys.
+- **Compact, memory-efficient timetable** — connections, trips, routes and stations are read from binary files through memory-mapped buffers, with criteria bit-packed into 64-bit integers (`PackedCriteria`, `PackedRange`, `Bits32_24_8`) and a caching layer (`CachedTimeTable`).
+- **Journey extraction** — rebuilds complete journeys (legs, intermediate stops, walking transfers) from the Pareto fronts.
+- **Exports** — any journey can be exported to **iCalendar** (`.ics`) or **GeoJSON** for map display.
+- **JavaFX GUI** — stop search with autocompletion, journey list, and a detailed view of each leg (times, platforms, vehicles).
+- **Unit tests** with JUnit 5 for the data structures, timetable buffers, iCal/GeoJSON converters and the router.
 
 ## Tech stack
 
-- **Language:** Java
-- **User interface:** JavaFX
-- **Algorithms / data structures:** custom public transport routing using Pareto dominance
-- **IDE:** IntelliJ IDEA
-- **Build:** Standard IntelliJ project without Maven or Gradle. Run `Main.java` directly.
+Java 17+ · JavaFX · JUnit 5 · memory-mapped I/O (`java.nio`)
 
----
+## Project structure
+
+```text
+src/rechor/
+├── journey/           # Router (CSA), Pareto fronts, journey extraction, iCal/GeoJSON export
+├── timetable/         # Timetable interfaces + caching layer
+│   └── mapped/        # Binary, memory-mapped timetable implementation
+├── gui/               # JavaFX application (Main, QueryUI, SummaryUI, DetailUI, StopField)
+└── *.java             # Bit-packing utilities, iCal builder, stop index, preconditions
+test/rechor/           # JUnit 5 tests
+timetables/            # Weekly timetable snapshots (binary format)
+```
 
 ## How to run
 
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/vwalendy/ReChor.git
-   cd ReChor
+Requirements: JDK 17+ and JavaFX.
+
+```bash
+git clone https://github.com/rublell/ReCHor.git
+cd ReCHor
+```
+
+Open the project in IntelliJ IDEA (add JavaFX as a library), then run `rechor.gui.Main`. The application loads the timetable from `timetables/timetable-05-05`.
+
+## Credits
+
+Co-developed with Valentin Walendy. Timetable data derived from Swiss open transport data.

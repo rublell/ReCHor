@@ -4,9 +4,9 @@ module ReCHor {
     requires java.net.http;
     requires java.xml.crypto;
 
-    exports ch.epfl.rechor;
-    exports ch.epfl.rechor.timetable;
-    exports ch.epfl.rechor.gui;
-    exports ch.epfl.rechor.journey;
-    exports ch.epfl.rechor.timetable.mapped;
+    exports rechor;
+    exports rechor.timetable;
+    exports rechor.gui;
+    exports rechor.journey;
+    exports rechor.timetable.mapped;
 }
