@@ -3,7 +3,6 @@ package rechor.journey;
 import rechor.FormatterFr;
 import rechor.IcalBuilder;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Objects;
 import java.util.StringJoiner;

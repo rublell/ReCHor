@@ -1,10 +1,8 @@
 package rechor.journey;
 
-import rechor.timetable.CachedTimeTable;
 import rechor.timetable.Connections;
 import rechor.timetable.TimeTable;
 import rechor.timetable.Trips;
-import rechor.timetable.mapped.FileTimeTable;
 
 import java.time.LocalDate;
 import java.util.ArrayList;

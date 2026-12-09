@@ -1,6 +1,5 @@
 package rechor;
 
-import rechor.journey.PackedCriteria;
 
 /**
  * Classe utilitaire PackedRange permettant de représenter un intervalle [startInclusive, endExclusive)

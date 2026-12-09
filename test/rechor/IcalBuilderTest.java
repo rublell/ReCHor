@@ -3,7 +3,6 @@ package rechor;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -122,7 +121,6 @@ public class IcalBuilderTest {
         LocalDateTime time = LocalDateTime.of(2025, 2, 28, 14, 30, 0);
         builder.add(IcalBuilder.Name.DTSTART, time);
         String result = builder.build();
-        System.out.println(result);
         assertTrue(result.contains("DTSTART:20250228T143000"));
 
     }

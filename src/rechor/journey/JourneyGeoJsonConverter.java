@@ -3,12 +3,21 @@ package rechor.journey;
 import rechor.Json;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Convertit un voyage en document GeoJSON (une {@code LineString} passant par tous ses arrêts),
+ * affichable sur une carte.
+ */
 public final class JourneyGeoJsonConverter {
     private JourneyGeoJsonConverter() {}
 
+    /**
+     * Retourne le tracé GeoJSON du voyage. Les coordonnées sont arrondies à 5 décimales et
+     * deux points successifs identiques ne sont pas répétés.
+     */
     public static String toGeoJson(Journey journey) {
         List<Json> coordinates = new ArrayList<>();
         double[] last = new double[]{Double.NaN, Double.NaN};
@@ -25,11 +34,10 @@ public final class JourneyGeoJsonConverter {
             addStop(coordinates, leg.arrStop(), last);
         }
 
-        Json geo = new Json.JObject(Map.of(
-                "type", new Json.JString("LineString"),
-                "coordinates", new Json.JArray(coordinates)
-        ));
-        return geo.toString();
+        Map<String, Json> members = new LinkedHashMap<>();
+        members.put("type", new Json.JString("LineString"));
+        members.put("coordinates", new Json.JArray(coordinates));
+        return new Json.JObject(members).toString();
     }
 
     private static void addStop(List<Json> coords, Stop stop, double[] last) {
