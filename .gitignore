@@ -1,20 +1,15 @@
-# IntelliJ
+# Build
+target/
+out/
+*.class
+
+# IDE
 .idea/
 *.iml
-out/
-
-# Java / Gradle / Maven
-*.class
-build/
-target/
-.gradle/
+.vscode/
 
 # OS
 .DS_Store
 
-# Archives / gros fichiers inutiles
-*.zip
-*.tar
-*.tar.gz
-*.dmg
-*.jar
+# Timetable data (downloaded with scripts/fetch-timetable.sh)
+timetables/
