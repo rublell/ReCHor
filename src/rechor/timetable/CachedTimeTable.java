@@ -4,26 +4,25 @@ import java.time.LocalDate;
 import java.util.Objects;
 
 /**
- *
- *  Classe publique implémentant TimeTable avec cache pour les données dépendantes de la date.
+ * Horaire qui délègue à un horaire sous-jacent en mettant en cache les données dépendant de la
+ * date (courses et connexions) du dernier jour demandé.
  */
 public final class CachedTimeTable implements TimeTable {
-//a prendre en compte que en asistana ce matin c'etait en public
-       private final TimeTable underlying;
-    private LocalDate cachedDate;
-    private Trips cachedTrips;
-    private Connections cachedConnections;
+    private final TimeTable underlying;
+
+    private LocalDate tripsDate;
+    private Trips trips;
+    private LocalDate connectionsDate;
+    private Connections connections;
 
     /**
-     * Construit un CachedTimeTable déléguant à l'horaire donné.
-     * @param underlying l'horaire sous-jacent à mettre en cache
-     * @throws NullPointerException si underlying est null
+     * Construit un horaire mis en cache déléguant à l'horaire donné.
+     *
+     * @param underlying l'horaire sous-jacent
+     * @throws NullPointerException si {@code underlying} est nul
      */
     public CachedTimeTable(TimeTable underlying) {
         this.underlying = Objects.requireNonNull(underlying);
-        this.cachedDate = null;
-        this.cachedTrips = null;
-        this.cachedConnections = null;
     }
 
     @Override
@@ -53,29 +52,19 @@ public final class CachedTimeTable implements TimeTable {
 
     @Override
     public Trips tripsFor(LocalDate date) {
-        if (cachedDate == null || !cachedDate.equals(date) || cachedTrips == null) {
-            cachedTrips = underlying.tripsFor(date);
-            cachedDate = date;
+        if (!date.equals(tripsDate)) {
+            trips = underlying.tripsFor(date);
+            tripsDate = date;
         }
-        return cachedTrips;
+        return trips;
     }
 
     @Override
     public Connections connectionsFor(LocalDate date) {
-        if (cachedDate == null || !cachedDate.equals(date) || cachedConnections == null) {
-            cachedConnections = underlying.connectionsFor(date);
-            cachedDate = date;
+        if (!date.equals(connectionsDate)) {
+            connections = underlying.connectionsFor(date);
+            connectionsDate = date;
         }
-        return cachedConnections;
+        return connections;
     }
-
-    // je ne pense pas que ce soit necessaire ici de les remettre
-
-    //@Override
-    //
-    //    @Override
-    //
-    //    @Override
-    //
-    //    @Override
 }
