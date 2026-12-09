@@ -12,7 +12,6 @@ import javafx.geometry.Insets;
 import javafx.scene.Node;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
-import javafx.scene.control.ScrollPane;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
@@ -20,19 +19,17 @@ import javafx.scene.layout.Pane;
 import javafx.scene.shape.Circle;
 import javafx.scene.shape.Line;
 import javafx.scene.text.Text;
-import javafx.util.Callback;
 
 import java.time.Duration;
 import java.time.LocalTime;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
 public record SummaryUI (Node rootNode, ObservableValue<Journey> selectedJourneyO) {
-    // Configuration Constants
+    // Configuration
     private static final String STYLE_SHEET = "summary.css";
 
-    // Layout Constants
+    // Mise en page
     private static final int SPACING = 6;
     private static final int MAIN_PADDING = 10;
     private static final int CELL_PADDING = 6;
@@ -80,25 +77,25 @@ public record SummaryUI (Node rootNode, ObservableValue<Journey> selectedJourney
                 protected void layoutChildren() {
                     super.layoutChildren();
 
-                    // Calculate vertical center of the pane
+                    // Centre vertical du panneau
                     double centerY = getHeight() / 2.0;
 
-                    // Create the journey line with margins
+                    // Ligne du voyage, avec marges
                     double lineStartX = LINE_MARGIN;
                     double lineEndX = getWidth() - LINE_MARGIN;
 
-                    // Position the circles
+                    // Positionnement des cercles
                     for (Node n : getChildren()) {
                         if (n instanceof Circle c) {
-                            // Get the relative X position (0.0 to 1.0)
+                            // Position relative en X (entre 0 et 1)
                             Double relativeX = (Double) c.getUserData();
 
                             if (relativeX == null) return;
 
-                            // Map to the actual pixel position, respecting margins
+                            // Conversion en pixels, en respectant les marges
                             double actualX = lineStartX + relativeX * (lineEndX - lineStartX);
 
-                            // Update the circle position
+                            // Mise à jour de la position du cercle
                             c.setCenterX(actualX);
                             c.setCenterY(centerY);
                         } else if (n instanceof Line l) {
@@ -144,7 +141,7 @@ public record SummaryUI (Node rootNode, ObservableValue<Journey> selectedJourney
                 depCircle.getStyleClass().add("dep-arr");
                 arrCircle.getStyleClass().add("dep-arr");
 
-                // Relative positions of the circles
+                // Positions relatives des cercles
                 depCircle.setUserData(0d);
                 arrCircle.setUserData(1d);
 
@@ -185,7 +182,7 @@ public record SummaryUI (Node rootNode, ObservableValue<Journey> selectedJourney
         rootView.setCellFactory(p -> new JourneyCell());
 
         ObjectProperty<Journey> selectedJourneyProperty = new SimpleObjectProperty<>();
-        // Bind the selected journey property to the ListView selection
+        // Le voyage sélectionné suit la sélection de la liste
         rootView.getSelectionModel().selectedItemProperty().addListener((obs, oldVal, newVal) -> {
             selectedJourneyProperty.set(newVal);
         });
@@ -221,23 +218,23 @@ public record SummaryUI (Node rootNode, ObservableValue<Journey> selectedJourney
     private static ListView<Journey> createRootListView (ObservableValue<List<Journey>> journeys, ObservableValue<LocalTime> desiredTime) {
         ObservableList<Journey> journeyItems = FXCollections.observableArrayList();
 
-        // Add values from the given journeys
+        // Ajout des voyages donnés
         ListView<Journey> rootView = new ListView<Journey>(journeyItems);
         if (journeys.getValue() != null) {
             journeyItems.addAll(journeys.getValue());
         }
 
-        // Select the right journey using the desired time
+        // Sélection du voyage selon l'heure désirée
         selectFromDesiredTime(rootView, journeys.getValue(), desiredTime.getValue());
 
-        // Listen to potential journey changes
+        // Réaction aux changements de voyages
         journeys.addListener((o, oV, nV) -> {
             journeyItems.clear();
             journeyItems.addAll(nV);
             selectFromDesiredTime(rootView, nV, desiredTime.getValue());
         });
 
-        // Listen to potential desired time changes
+        // Réaction aux changements d'heure désirée
         desiredTime.addListener((o, oV, nV) -> {
             selectFromDesiredTime(rootView, journeys.getValue(), nV);
         });

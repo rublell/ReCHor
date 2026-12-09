@@ -11,23 +11,36 @@ import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.value.ObservableValue;
 import javafx.scene.Scene;
+import javafx.scene.control.Alert;
 import javafx.scene.control.SplitPane;
 import javafx.scene.layout.BorderPane;
 import javafx.stage.Stage;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.*;
+import java.util.stream.Stream;
 
 public final class Main extends Application {
+    private static final Path TIMETABLE = Path.of("timetables/timetable-05-05");
 
     private ObservableValue<List<Journey>> journeysO;
 
     @Override
     public void start(Stage stage) throws Exception {
         // 1. Chargement des données horaires
-        TimeTable tt = new CachedTimeTable(FileTimeTable.in(Path.of("timetables/timetable-05-05")));
+        if (!Files.isDirectory(TIMETABLE)) {
+            new Alert(Alert.AlertType.ERROR,
+                    "Horaire introuvable dans " + TIMETABLE + ".\nLancer d'abord scripts/fetch-timetable.sh.")
+                    .showAndWait();
+            Platform.exit();
+            return;
+        }
+        TimeTable tt = new CachedTimeTable(FileTimeTable.in(TIMETABLE));
+        List<LocalDate> dates = availableDates(TIMETABLE);
 
         // 2. Création du StopIndex avec noms principaux + alias
         Stations stations = tt.stations();
@@ -54,7 +67,7 @@ public final class Main extends Application {
         StopIndex stopIndex = new StopIndex(primaryNames, alternateNames);
 
         // 3. Création de l'interface de requête
-        QueryUI queryUI = QueryUI.create(stopIndex);
+        QueryUI queryUI = QueryUI.create(stopIndex, dates.getFirst(), dates.getLast());
 
         // 4. Propriété contenant le profil mis en cache
         ObjectProperty<Profile> profileCache = new SimpleObjectProperty<>();
@@ -65,7 +78,7 @@ public final class Main extends Application {
             String arr = queryUI.arrStopO().getValue();
             LocalDate date = queryUI.dateO().getValue();
 
-            if (dep.isEmpty() || arr.isEmpty()) {
+            if (dep.isEmpty() || arr.isEmpty() || date == null) {
                 return List.of();
             }
 
@@ -94,7 +107,7 @@ public final class Main extends Application {
 
         Scene scene = new Scene(root, 1000, 700);
         stage.setScene(scene);
-        stage.setTitle("ReCHor");
+        stage.setTitle("ReChor");
         stage.setMinWidth(800);
         stage.setMinHeight(600);
         stage.show();
@@ -105,6 +118,16 @@ public final class Main extends Application {
 
     public static void main(String[] args) {
         launch(args);
+    }
+
+    private static List<LocalDate> availableDates(Path timetable) throws IOException {
+        try (Stream<Path> entries = Files.list(timetable)) {
+            return entries
+                    .filter(Files::isDirectory)
+                    .map(p -> LocalDate.parse(p.getFileName().toString()))
+                    .sorted()
+                    .toList();
+        }
     }
 
     private static int stationIdFromName(Stations stations, String name) {

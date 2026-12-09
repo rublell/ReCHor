@@ -2,6 +2,7 @@ package rechor.gui;
 
 import rechor.StopIndex;
 import javafx.beans.property.SimpleStringProperty;
+import javafx.beans.property.StringProperty;
 import javafx.beans.value.ObservableValue;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -11,14 +12,34 @@ import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.stage.Popup;
 
-public record StopField(TextField textField, ObservableValue<String> stopO) {
+/**
+ * Champ de saisie d'un arrêt avec autocomplétion : le nom sélectionné n'est validé que lorsque
+ * le champ perd le focus, et vaut alors le premier résultat proposé (ou la chaîne vide).
+ */
+public final class StopField {
+    private final TextField textField;
+    private final StringProperty selectedStop;
 
+    private StopField(TextField textField, StringProperty selectedStop) {
+        this.textField = textField;
+        this.selectedStop = selectedStop;
+    }
+
+    /** Retourne le champ de texte, à placer dans l'interface. */
+    public TextField textField() {
+        return textField;
+    }
+
+    /** Retourne la valeur observable contenant le nom de l'arrêt sélectionné. */
+    public ObservableValue<String> stopO() {
+        return selectedStop;
+    }
+
+    /** Crée un champ dont l'autocomplétion utilise l'index donné. */
     public static StopField create(StopIndex stopIndex) {
         TextField textField = new TextField();
-        //j suis pas sur
-        textField.setId("depStop");
 
-        SimpleStringProperty selectedStop = new SimpleStringProperty("");
+        StringProperty selectedStop = new SimpleStringProperty("");
 
         ObservableList<String> results = FXCollections.observableArrayList();
         ListView<String> resultList = new ListView<>(results);
@@ -99,7 +120,9 @@ public record StopField(TextField textField, ObservableValue<String> stopO) {
         return new StopField(textField, selectedStop);
     }
 
+    /** Sélectionne directement l'arrêt donné (utilisé par le bouton d'échange). */
     public void setTo(String stopName) {
         textField.setText(stopName);
+        selectedStop.set(stopName);
     }
 }

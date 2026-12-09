@@ -8,7 +8,6 @@ import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
-import javafx.util.StringConverter;
 import javafx.util.converter.LocalTimeStringConverter;
 
 import java.time.LocalDate;
@@ -21,12 +20,20 @@ public record QueryUI(Node rootNode,
                       ObservableValue<LocalDate> dateO,
                       ObservableValue<LocalTime> timeO) {
 
-    public static QueryUI create(StopIndex index) {
+    /**
+     * Crée l'interface de requête.
+     *
+     * @param index     l'index des arrêts utilisé pour l'autocomplétion
+     * @param firstDate le premier jour couvert par l'horaire
+     * @param lastDate  le dernier jour couvert par l'horaire
+     */
+    public static QueryUI create(StopIndex index, LocalDate firstDate, LocalDate lastDate) {
         // Création des StopFields
         StopField depField = StopField.create(index);
         StopField arrField = StopField.create(index);
 
         depField.textField().setId("depStop");
+        arrField.textField().setId("arrStop");
 
         // Définir les invites (prompts)
         depField.textField().setPromptText("Nom de l'arrêt de départ");
@@ -41,8 +48,17 @@ public record QueryUI(Node rootNode,
             arrField.setTo(tmp);
         });
 
-        // DatePicker initialisé à la date actuelle
-        DatePicker datePicker = new DatePicker(LocalDate.now());
+        // Sélecteur de date limité aux jours couverts par l'horaire
+        LocalDate today = LocalDate.now();
+        LocalDate initialDate = today.isBefore(firstDate) || today.isAfter(lastDate) ? firstDate : today;
+        DatePicker datePicker = new DatePicker(initialDate);
+        datePicker.setDayCellFactory(picker -> new DateCell() {
+            @Override
+            public void updateItem(LocalDate date, boolean empty) {
+                super.updateItem(date, empty);
+                setDisable(empty || date.isBefore(firstDate) || date.isAfter(lastDate));
+            }
+        });
 
         // TextField + TextFormatter pour l’heure
         TextField timeField = new TextField();

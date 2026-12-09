@@ -1,19 +1,21 @@
 package rechor.gui;
 
-import rechor.journey.Vehicle;
 import javafx.scene.image.Image;
+import rechor.journey.Vehicle;
 
 import java.util.EnumMap;
 import java.util.Map;
 
+/**
+ * Icônes des véhicules, chargées une seule fois puis partagées.
+ */
 public final class VehicleIcons {
-    private static final Map<Vehicle, Image> CACHE =
-            new EnumMap<>(Vehicle.class);
+    private static final Map<Vehicle, Image> CACHE = new EnumMap<>(Vehicle.class);
 
-    /**  Retourne *toujours la même* icône pour le véhicule donné. */
-    public static Image iconFor(Vehicle v) {
-        return CACHE.computeIfAbsent(v,
-                veh -> new Image(veh.name() + ".png"));
+    private VehicleIcons() {}
+
+    /** Retourne l'icône du véhicule donné (toujours la même instance). */
+    public static Image iconFor(Vehicle vehicle) {
+        return CACHE.computeIfAbsent(vehicle, v -> new Image(v.name() + ".png"));
     }
-    // on a mit la mthode static pour éviter que son appel soit souligné, bon ??
 }

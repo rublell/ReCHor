@@ -20,6 +20,7 @@ import java.awt.Desktop;
 import java.io.File;
 import java.io.IOException;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.format.DateTimeFormatter;
@@ -40,7 +41,7 @@ public record DetailUI(Node rootNode) {
 
         Pane annotations = new Pane();
         annotations.setId("annotations");
-        annotations.setMouseTransparent(true); // Correction ici pour permettre les clics sur les TitledPane
+        annotations.setMouseTransparent(true); // laisse passer les clics vers les TitledPane
 
         StepsPane steps = new StepsPane(annotations);
         StackPane stepsStack = new StackPane(steps, annotations);
@@ -96,8 +97,8 @@ public record DetailUI(Node rootNode) {
             String geoJson = JourneyGeoJsonConverter.toGeoJson(j).toString();
             URI uri = new URI("https", "umap.osm.ch", "/fr/map", "data=" + geoJson, null);
             Desktop.getDesktop().browse(uri);
-        } catch (Exception e) {
-            e.printStackTrace();
+        } catch (IOException | URISyntaxException | UnsupportedOperationException e) {
+            showError("Impossible d'ouvrir la carte.", e);
         }
     }
 
@@ -111,9 +112,15 @@ public record DetailUI(Node rootNode) {
             try {
                 Files.writeString(file, JourneyIcalConverter.toIcalendar(j));
             } catch (IOException e) {
-                e.printStackTrace();
+                showError("Impossible d'enregistrer le fichier iCalendar.", e);
             }
         }
+    }
+
+    private static void showError(String message, Exception e) {
+        Alert alert = new Alert(Alert.AlertType.ERROR, message + "\n" + e.getMessage());
+        alert.setHeaderText(null);
+        alert.showAndWait();
     }
 
     private static final class StepsPane extends GridPane {
