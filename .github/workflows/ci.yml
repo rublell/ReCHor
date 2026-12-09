@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+
+      - name: Cache timetable
+        uses: actions/cache@v4
+        with:
+          path: timetables
+          key: timetable-2025-05-05
+
+      - name: Download timetable
+        run: ./scripts/fetch-timetable.sh
+
+      - name: Build and run all tests
+        run: |
+          sudo apt-get install -y -qq xvfb > /dev/null
+          xvfb-run -a mvn -B verify
