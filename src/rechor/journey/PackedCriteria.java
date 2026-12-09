@@ -3,130 +3,132 @@ package rechor.journey;
 import rechor.Preconditions;
 
 /**
- * Classe utilitaire pour encoder et manipuler un critère de trajet sous forme d'un ⁠ long ⁠.
+ * Encodage d'un critère d'optimisation (heure de départ optionnelle, heure d'arrivée,
+ * nombre de changements et charge utile) dans un {@code long}.
+ *
+ * <pre>
+ * bits 63..51  heure de départ (complémentée, 0 = absente)
+ * bits 50..39  heure d'arrivée
+ * bits 38..32  nombre de changements
+ * bits 31..0   charge utile
+ * </pre>
+ *
+ * Les heures sont exprimées en minutes depuis minuit et doivent être comprises
+ * dans l'intervalle [-240, 2880[.
  */
 public final class PackedCriteria {
-    private static final int TIME_FIELD_BITS = 12;
+    private static final int TIME_BITS = 12;
     private static final int CHANGES_BITS = 7;
-    private static final int PAYLOAD_FIELD_BITS = 32;
-    private static final int CHANGES_SHIFT = PAYLOAD_FIELD_BITS;
-    private static final int ARRIVAL_TIME_SHIFT = CHANGES_BITS + PAYLOAD_FIELD_BITS;
-    private static final long DEPARTURE_TIME_SHIFT = TIME_FIELD_BITS + CHANGES_BITS + PAYLOAD_FIELD_BITS;
-    private static final long TIME_MASK = 0xFFFL;
-    private static final long CHANGE_COUNT_MASK = 0b1111111L;
-    private static final long PAYLOAD_FIELD_MASK = 0xFFFFFFFFL;
-    private static final long DEPARTURE_TIME_MASK = 1L;
-    private static final int TIME_ORIGIN_OFFSET = -240;
-    private static final int COMPLEMENT = 4095;
-    private static final int MAX_TIME_OFFSET = 3119;
+    private static final int PAYLOAD_BITS = 32;
 
-    /**
-     * Private constructor to prevent instantiation.
-     */
+    private static final int CHANGES_SHIFT = PAYLOAD_BITS;
+    private static final int ARR_SHIFT = CHANGES_SHIFT + CHANGES_BITS;
+    private static final int DEP_SHIFT = ARR_SHIFT + TIME_BITS;
+
+    private static final long TIME_MASK = (1L << TIME_BITS) - 1;
+    private static final long CHANGES_MASK = (1L << CHANGES_BITS) - 1;
+    private static final long PAYLOAD_MASK = (1L << PAYLOAD_BITS) - 1;
+
+    private static final int MIN_MINS = -240;
+    private static final int MAX_MINS_EXCLUSIVE = 2880;
+    private static final int MAX_CHANGES = (int) CHANGES_MASK;
+
     private PackedCriteria() {}
 
     /**
-     * Packs optimization criteria into a 64-bit long (without departure time).
+     * Empaquette un critère sans heure de départ.
      *
-     * @param arrMins The arrival time in minutes since midnight.
-     * @param changes The number of changes (max 127).
-     * @param payload The payload (32-bit).
-     * @return A packed long representing the criteria.
-     * @throws IllegalArgumentException If the arrival time is out of range or changes exceed 7
-     *                                  bits.
+     * @param arrMins heure d'arrivée, en minutes depuis minuit
+     * @param changes nombre de changements (au plus 127)
+     * @param payload charge utile
+     * @return le critère empaqueté
+     * @throws IllegalArgumentException si l'heure d'arrivée ou le nombre de changements est invalide
      */
     public static long pack(int arrMins, int changes, int payload) {
-        Preconditions.checkArgument(arrMins >= TIME_ORIGIN_OFFSET && arrMins <= MAX_TIME_OFFSET + TIME_ORIGIN_OFFSET);
-        Preconditions.checkArgument(changes >>> CHANGES_BITS == 0);
+        Preconditions.checkArgument(isValidTime(arrMins));
+        Preconditions.checkArgument(changes >= 0 && changes <= MAX_CHANGES);
 
-        return (((long) arrMins - TIME_ORIGIN_OFFSET) << ARRIVAL_TIME_SHIFT) |
-                (((long) changes) << CHANGES_SHIFT) | (Integer.toUnsignedLong(payload));
+        return ((long) (arrMins - MIN_MINS) << ARR_SHIFT)
+                | ((long) changes << CHANGES_SHIFT)
+                | Integer.toUnsignedLong(payload);
     }
 
+    /** Retourne vrai si et seulement si le critère contient une heure de départ. */
     public static boolean hasDepMins(long criteria) {
-        return (criteria >>> DEPARTURE_TIME_SHIFT) != 0;
+        return (criteria >>> DEP_SHIFT) != 0;
     }
 
+    /**
+     * Retourne l'heure de départ du critère.
+     *
+     * @throws IllegalArgumentException si le critère n'a pas d'heure de départ
+     */
     public static int depMins(long criteria) {
-        if (!hasDepMins(criteria)) throw new IllegalArgumentException();
-        return COMPLEMENT - ((int) (criteria >>> DEPARTURE_TIME_SHIFT)) + TIME_ORIGIN_OFFSET;
-
+        Preconditions.checkArgument(hasDepMins(criteria));
+        return (int) (TIME_MASK - (criteria >>> DEP_SHIFT)) + MIN_MINS;
     }
 
+    /** Retourne l'heure d'arrivée du critère. */
     public static int arrMins(long criteria) {
-
-        return (int) ((criteria >>> ARRIVAL_TIME_SHIFT) & TIME_MASK) + TIME_ORIGIN_OFFSET;
+        return (int) ((criteria >>> ARR_SHIFT) & TIME_MASK) + MIN_MINS;
     }
 
+    /** Retourne le nombre de changements du critère. */
     public static int changes(long criteria) {
-        return (int) ((criteria >>> PAYLOAD_FIELD_BITS) & CHANGE_COUNT_MASK);
+        return (int) ((criteria >>> CHANGES_SHIFT) & CHANGES_MASK);
     }
 
-    /**
-     * Extrait le champ additionnel (payload).
-     */
+    /** Retourne la charge utile du critère. */
     public static int payload(long criteria) {
-        return (int) (criteria & PAYLOAD_FIELD_MASK);
+        return (int) (criteria & PAYLOAD_MASK);
     }
 
     /**
-     * Checks if one set of criteria dominates or is equal to another.
+     * Retourne vrai si et seulement si {@code criteria1} domine ou est égal à {@code criteria2}.
      *
-     * @param criteria1 First criteria.
-     * @param criteria2 Second criteria.
-     * @return True if {@code criteria1} dominates or is equal to {@code criteria2}.
-     * @throws IllegalArgumentException If one has a departure time and the other does not.
-     */
-    /**
-     * Vérifie si un critère domine ou est égal à un autre.
-     *
-     * @throws IllegalArgumentException Si un critère a une heure de départ et pas l'autre.
+     * @throws IllegalArgumentException si un seul des deux critères a une heure de départ
      */
     public static boolean dominatesOrIsEqual(long criteria1, long criteria2) {
-        if (hasDepMins(criteria1) && hasDepMins(criteria2)) {
-            return arrMins(criteria1) <= arrMins(criteria2) &&
-                    depMins(criteria1) >= depMins(criteria2) &&
-                    changes(criteria1) <= changes(criteria2);
-        } else if (!hasDepMins(criteria1) && !hasDepMins(criteria2)) {
-            return arrMins(criteria1) <= arrMins(criteria2) &&
-                    changes(criteria1) <= changes(criteria2);
-        } else {
-            throw new IllegalArgumentException();
-        }
+        boolean dep1 = hasDepMins(criteria1);
+        Preconditions.checkArgument(dep1 == hasDepMins(criteria2));
+
+        return arrMins(criteria1) <= arrMins(criteria2)
+                && changes(criteria1) <= changes(criteria2)
+                && (!dep1 || depMins(criteria1) >= depMins(criteria2));
     }
 
-    /**
-     * Supprime l'heure de départ.
-     */
+    /** Retourne le critère sans heure de départ. */
     public static long withoutDepMins(long criteria) {
-        return criteria & ~(TIME_MASK << DEPARTURE_TIME_SHIFT);
+        return criteria & ~(TIME_MASK << DEP_SHIFT);
     }
 
     /**
-     * Ajoute/modifie l'heure de départ.
+     * Retourne le critère avec l'heure de départ donnée (remplace l'éventuelle heure existante).
      *
-     * @throws IllegalArgumentException Si hors limites.
+     * @throws IllegalArgumentException si l'heure de départ est invalide
      */
     public static long withDepMins(long criteria, int depMins) {
-        depMins = COMPLEMENT - (depMins - TIME_ORIGIN_OFFSET);
-        return criteria | (((long) depMins) << DEPARTURE_TIME_SHIFT);
-
+        Preconditions.checkArgument(isValidTime(depMins));
+        long complemented = TIME_MASK - (depMins - MIN_MINS);
+        return withoutDepMins(criteria) | (complemented << DEP_SHIFT);
     }
 
     /**
-     * Ajoute un changement.
+     * Retourne le critère avec un changement de plus.
      *
-     * @throws IllegalArgumentException Si dépasse 127.
+     * @throws IllegalArgumentException si le nombre de changements dépasserait 127
      */
     public static long withAdditionalChange(long criteria) {
-
-        return criteria + (DEPARTURE_TIME_MASK << CHANGES_SHIFT);
+        Preconditions.checkArgument(changes(criteria) < MAX_CHANGES);
+        return criteria + (1L << CHANGES_SHIFT);
     }
 
-    /**
-     * Modifie le champ additionnel (payload).
-     */
+    /** Retourne le critère avec la charge utile donnée. */
     public static long withPayload(long criteria, int payload) {
-        return (criteria & ~PAYLOAD_FIELD_MASK) | Integer.toUnsignedLong(payload);
+        return (criteria & ~PAYLOAD_MASK) | Integer.toUnsignedLong(payload);
+    }
+
+    private static boolean isValidTime(int mins) {
+        return mins >= MIN_MINS && mins < MAX_MINS_EXCLUSIVE;
     }
 }
