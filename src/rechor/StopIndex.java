@@ -67,7 +67,9 @@ public final class StopIndex {
         for (char ch : sub.toCharArray()) {
             char lower = Character.toLowerCase(ch);
             if (ACCENT_EQUIV.containsKey(lower)) {
-                sb.append('[').append(ACCENT_EQUIV.get(lower)).append(']');
+                String equivalents = ACCENT_EQUIV.get(lower);
+                if (Character.isUpperCase(ch)) equivalents = equivalents.toUpperCase();
+                sb.append('[').append(equivalents).append(']');
             } else {
                 sb.append(Pattern.quote(String.valueOf(ch)));
             }

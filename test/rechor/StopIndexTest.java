@@ -1,6 +1,5 @@
-package rechor.integration;
+package rechor;
 
-import rechor.StopIndex;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -54,13 +53,13 @@ public class StopIndexTest {
     }
 
     @Test
-    void stopsMatchingCaseInsensitive() {
+    void stopsMatchingIsCaseSensitiveOnlyWhenQueryHasUppercase() {
         List<String> principals = List.of("Lausanne", "Genève", "Zurich");
         StopIndex index = new StopIndex(principals, Map.of());
 
-        // la requête “LAU” (toutes majuscules) doit trouver “Lausanne”
-        List<String> result = index.stopsMatching("LAU", 5);
-        assertEquals(List.of("Lausanne"), result);
+        assertEquals(List.of("Lausanne"), index.stopsMatching("lau", 5));
+        assertEquals(List.of("Lausanne"), index.stopsMatching("Lau", 5));
+        assertEquals(List.of(), index.stopsMatching("LAU", 5));
     }
 
     @Test
@@ -136,5 +135,15 @@ public class StopIndexTest {
         List<String> result = index.stopsMatching("aa", 5);
         assertEquals(1, result.size(), "Pas de doublon pour principal/alternatif");
         assertEquals("AA", result.get(0));
+    }
+
+    @Test
+    void stopsMatching_queryWithUppercaseVowelsFindsTheStop() {
+        StopIndex index = new StopIndex(
+                List.of("Ecublens VD, EPFL", "Ecublens VD, Bassenges", "Épalinges"), Map.of());
+
+        assertEquals("Ecublens VD, EPFL", index.stopsMatching("Ecublens VD, EPFL", 5).getFirst());
+        assertEquals("Ecublens VD, EPFL", index.stopsMatching("EPFL", 5).getFirst());
+        assertEquals(List.of("Épalinges"), index.stopsMatching("Epalinges", 5));
     }
 }
