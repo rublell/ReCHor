@@ -3,103 +3,114 @@ package rechor.journey;
 import rechor.Bits32_24_8;
 import rechor.PackedRange;
 import rechor.timetable.Connections;
-import rechor.timetable.Transfers;
 import rechor.timetable.TimeTable;
+import rechor.timetable.Transfers;
 
 import java.time.LocalDate;
-import java.util.*;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
- * Router : implémentation “de base” du CSA avec payload
- * (payload = (indexPremièreConnexion << 8) | nombreArrêtsSautés).
+ * Calcule les profils de voyages optimaux avec l'algorithme CSA (Connection Scan Algorithm).
+ *
+ * <p>Les connexions sont parcourues par heure de départ décroissante. Pour chacune, on construit
+ * la frontière de Pareto des critères atteignables en l'empruntant, puis on la propage à la course
+ * et aux gares d'où l'on peut rejoindre son arrêt de départ à pied.</p>
+ *
+ * <p>La charge utile d'un critère de gare encode l'index de la première connexion à emprunter
+ * (24 bits) et le nombre d'arrêts intermédiaires à ne pas descendre (8 bits).</p>
+ *
+ * @param timeTable l'horaire utilisé
  */
 public record Router(TimeTable timeTable) {
+    private static final int MAX_SKIPPED_STOPS = 0xFF;
 
-    /** Construit le profil pour la date et la gare d’arrivée données. */
+    /**
+     * Construit le profil des voyages optimaux vers la gare donnée, le jour donné.
+     *
+     * @param date          le jour du voyage
+     * @param destStationId l'index de la gare de destination
+     * @return le profil contenant, pour chaque gare, la frontière de Pareto des voyages
+     */
     public Profile profile(LocalDate date, int destStationId) {
-        Connections conns   = timeTable.connectionsFor(date);
-        Transfers   transf  = timeTable.transfers();
+        Connections connections = timeTable.connectionsFor(date);
+        Transfers transfers = timeTable.transfers();
+        Map<Integer, Integer> walkToDest = walkingMinutesTo(destStationId);
 
-        /* -------- 1. pré‑calcul des temps de marche vers la destination -------- */
-        Map<Integer,Integer> walk = new HashMap<>();
-        int view = transf.arrivingAt(destStationId);
-        for (int i = PackedRange.startInclusive(view); i < PackedRange.endExclusive(view); ++i) {
-            walk.put(timeTable.stationId(transf.depStationId(i)),
-                    transf.minutes(i));
-        }
+        Profile.Builder profile = new Profile.Builder(timeTable, date, destStationId);
 
-        /* -------- 2. structures CSA -------- */
-        Profile.Builder profile_builder = new Profile.Builder(timeTable, date, destStationId);
+        for (int connId = 0; connId < connections.size(); connId += 1) {
+            int depStationId = timeTable.stationId(connections.depStopId(connId));
+            int arrStationId = timeTable.stationId(connections.arrStopId(connId));
+            int depMins = connections.depMins(connId);
+            int arrMins = connections.arrMins(connId);
+            int tripId = connections.tripId(connId);
 
-        /* -------- 3. balayage des connexions (ordre départ décroissant) -------- */
-        for (int i = 0; i < conns.size(); ++i) {
-            ParetoFront.Builder connections_builder = new ParetoFront.Builder();
+            ParetoFront.Builder front = new ParetoFront.Builder();
 
-            final int firstConn = i;                 // pour le payload
-            int depStop   = conns.depStopId(i);
-            int arrStop   = conns.arrStopId(i);
-            int depSt     = timeTable.stationId(depStop);
-            int arrSt     = timeTable.stationId(arrStop);
-            int arrTime   = conns.arrMins(i);
-            int depTime = conns.depMins(i);
-            int tripId    = conns.tripId(i);
+            // 1. Descendre à l'arrêt d'arrivée et finir à pied.
+            Integer walkMins = walkToDest.get(arrStationId);
+            if (walkMins != null) front.add(arrMins + walkMins, 0, connId);
 
-            /* -- Option 1 : on descend et on termine à pied -- */
-            Integer w = walk.get(arrSt);
-            if (w != null)
-                connections_builder.add(arrTime + w, 0, firstConn);
+            // 2. Rester dans le véhicule.
+            ParetoFront.Builder tripFront = profile.forTrip(tripId);
+            if (tripFront != null) front.addAll(tripFront);
 
-            if (profile_builder.forTrip(tripId) != null)
-                connections_builder.addAll(profile_builder.forTrip(tripId));
-
-            int arrSt1 = timeTable.stationId(arrStop);
-            ParetoFront.Builder stFront = profile_builder.forStation(arrSt1);
-            if (stFront != null) {
-                stFront.build().forEach(crit -> {
-                    if (PackedCriteria.depMins(crit) >= arrTime) {
-                        connections_builder.add(
-                                PackedCriteria.pack(
-                                        PackedCriteria.arrMins(crit),
-                                        PackedCriteria.changes(crit) + 1,
-                                        firstConn));
+            // 3. Changer de véhicule à l'arrêt d'arrivée.
+            ParetoFront.Builder arrStationFront = profile.forStation(arrStationId);
+            if (arrStationFront != null) {
+                final int finalConnId = connId;
+                arrStationFront.forEach(criteria -> {
+                    if (PackedCriteria.depMins(criteria) >= arrMins) {
+                        front.add(PackedCriteria.pack(
+                                PackedCriteria.arrMins(criteria),
+                                PackedCriteria.changes(criteria) + 1,
+                                finalConnId));
                     }
                 });
             }
 
-            if (connections_builder.isEmpty()) continue;
+            if (front.isEmpty()) continue;
 
-            if (profile_builder.forTrip(tripId) == null) {
-                profile_builder.setForTrip(tripId, new ParetoFront.Builder(connections_builder));
-            } else {
-                profile_builder.forTrip(tripId).addAll(connections_builder);
-            }
+            if (tripFront == null) profile.setForTrip(tripId, new ParetoFront.Builder(front));
+            else tripFront.addAll(front);
 
-            if (profile_builder.forStation(depSt) != null && profile_builder.forStation(depSt).fullyDominates(connections_builder, depTime))
-                continue;
+            ParetoFront.Builder depStationFront = profile.forStation(depStationId);
+            if (depStationFront != null && depStationFront.fullyDominates(front, depMins)) continue;
 
-            int transfers = transf.arrivingAt(depSt);
-            for (int tId = PackedRange.startInclusive(transfers); tId < PackedRange.endExclusive(transfers); tId++) {
-                int depTime_transf = depTime - transf.minutes(tId);
-                int depStId_transf = transf.depStationId(tId);
-                if (profile_builder.forStation(depStId_transf) == null)
-                {
-                    profile_builder.setForStation(depStId_transf, new ParetoFront.Builder());
+            // 4. Propager aux gares d'où l'on peut rejoindre l'arrêt de départ à pied.
+            int range = transfers.arrivingAt(depStationId);
+            for (int t = PackedRange.startInclusive(range); t < PackedRange.endExclusive(range); t += 1) {
+                int fromStationId = transfers.depStationId(t);
+                int leaveMins = depMins - transfers.minutes(t);
+
+                ParetoFront.Builder fromFront = profile.forStation(fromStationId);
+                if (fromFront == null) {
+                    fromFront = new ParetoFront.Builder();
+                    profile.setForStation(fromStationId, fromFront);
                 }
-                connections_builder.forEach(crit -> {
-                    int posPayload   = conns.tripPos(PackedCriteria.payload(crit));
-                    int posFirstConn = conns.tripPos(firstConn);
-                    int stops        = posPayload - posFirstConn;
-                    if (stops < 0) stops = 0;
-                    if (stops > 0xFF) stops = 0xFF;
-                    profile_builder.forStation(depStId_transf).add(
-                            PackedCriteria.withPayload(
-                                    PackedCriteria.withDepMins(crit, depTime_transf),
-                                    Bits32_24_8.pack(firstConn, stops)
-                            ));
+
+                ParetoFront.Builder target = fromFront;
+                int firstConnPos = connections.tripPos(connId);
+                int firstConnId = connId;
+                front.forEach(criteria -> {
+                    int lastConnPos = connections.tripPos(PackedCriteria.payload(criteria));
+                    int skippedStops = Math.clamp(lastConnPos - firstConnPos, 0, MAX_SKIPPED_STOPS);
+                    target.add(PackedCriteria.withPayload(
+                            PackedCriteria.withDepMins(criteria, leaveMins),
+                            Bits32_24_8.pack(firstConnId, skippedStops)));
                 });
             }
-
         }
-        return profile_builder.build();
+        return profile.build();
+    }
+
+    private Map<Integer, Integer> walkingMinutesTo(int destStationId) {
+        Transfers transfers = timeTable.transfers();
+        Map<Integer, Integer> minutes = new HashMap<>();
+        int range = transfers.arrivingAt(destStationId);
+        for (int t = PackedRange.startInclusive(range); t < PackedRange.endExclusive(range); t += 1)
+            minutes.put(timeTable.stationId(transfers.depStationId(t)), transfers.minutes(t));
+        return minutes;
     }
 }
